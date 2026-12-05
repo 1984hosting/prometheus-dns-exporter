@@ -62,8 +62,8 @@ func (k Key) String() string {
 // Validate reports configuration problems that would otherwise show up as
 // missing or duplicated metrics at scrape time.
 func (e *Exporter) Validate() error {
-	if len(e.Records) == 0 && len(e.Zones) == 0 {
-		return errors.New("nothing configured to check: add at least one [[records]] or [[zones]] section")
+	if len(e.Records) == 0 && len(e.Zones) == 0 && len(e.Serials) == 0 {
+		return errors.New("nothing configured to check: add at least one [[records]], [[zones]] or [[serials]] section")
 	}
 
 	if err := e.validateKeys(); err != nil {
@@ -71,6 +71,14 @@ func (e *Exporter) Validate() error {
 	}
 
 	if err := e.validateZones(); err != nil {
+		return err
+	}
+
+	if err := e.validateServers(); err != nil {
+		return err
+	}
+
+	if err := e.validateSerials(); err != nil {
 		return err
 	}
 
@@ -216,6 +224,8 @@ type config struct {
 	Records []Record
 	Zones   []Zone
 	Keys    []Key
+	Servers []Server
+	Serials []Serial
 }
 
 // loadExporter reads the configuration file and returns a validated exporter.
@@ -249,6 +259,8 @@ func loadExporter(path string, timeout time.Duration, resolvers []string, logger
 	exporter.Records = cfg.Records
 	exporter.Zones = cfg.Zones
 	exporter.Keys = cfg.Keys
+	exporter.Servers = cfg.Servers
+	exporter.Serials = cfg.Serials
 
 	if err := exporter.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid configuration file %s: %w", path, err)

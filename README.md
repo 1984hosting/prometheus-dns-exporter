@@ -1,14 +1,84 @@
-# DNSSEC Exporter for Prometheus
+# DNS Exporter for Prometheus
+
+1984 Hosting's fork of
+[chrj/prometheus-dnssec-exporter](https://github.com/chrj/prometheus-dnssec-exporter).
+It adds [serial checks](#serial-checks): the SOA of a zone is queried on every
+address of a set of authoritative servers, and each address's serial is
+compared with the zone's primary. The upstream DNSSEC checks below are
+unchanged.
 
 Check for validity and expiration in DNSSEC signatures and expose metrics for Prometheus
 
 ## Installation
 
-    $ go install github.com/chrj/prometheus-dnssec-exporter@latest
+Download a binary from the
+[releases](https://github.com/1984hosting/prometheus-dns-exporter/releases),
+and verify it with:
+
+    $ gh attestation verify prometheus-dns-exporter-linux-amd64 --repo 1984hosting/prometheus-dns-exporter
+
+Or build it:
+
+    $ go install github.com/1984hosting/prometheus-dns-exporter@latest
+
+## Serial checks
+
+A `[[servers]]` entry names one or more addresses that should serve the same
+data. A `[[serials]]` entry checks one zone on its `references` and `servers`:
+
+    [[servers]]
+      name = "primary"
+      addresses = ["192.0.2.1:53"]
+
+    [[servers]]
+      name = "ns1"
+      addresses = ["192.0.2.10:53", "198.51.100.10:53"]
+
+    [[serials]]
+      zone = "example.com"
+      references = ["primary"]
+      servers = ["ns1"]
+      signed = true
+
+Every address of every listed server gets a non-recursive SOA query over UDP
+(EDNS0 with the DO bit, 1232-byte buffer), retried once over UDP on failure
+and repeated over TCP if truncated. Each attempt gets the full `-timeout`. A
+query succeeds when the answer is NOERROR, has the AA flag and has the zone's
+SOA.
+
+The highest serial among the references' successful addresses is the one
+every address should serve, references included: a stale reference shows as
+behind instead of hiding everyone else's lag. With `signed = true` the DNSKEY
+is queried too, and both are checked for RRSIGs.
+
+A zone may be checked on a server only once across all `[[serials]]` entries.
+
+Metrics, labelled `zone`, `server` and `address`:
+
+* `dns_soa_query_success`: 1 when the query succeeded, else 0. Always reported.
+* `dns_soa_query_duration_seconds`: round trip of the last attempt, when a
+  response arrived.
+* `dns_soa_serial`, `dns_soa_expire_seconds`: from the SOA, on success.
+* `dns_soa_serial_behind`: highest reference serial minus the address's
+  serial in RFC 1982 serial arithmetic, so 0 in sync and negative when ahead.
+  Absent when no reference address succeeded.
+
+With `signed = true`, also labelled `type` (`SOA` or `DNSKEY`):
+
+* `dns_rrsig_present`: 1 when the RRset was there with an RRSIG covering it,
+  else 0. Reported for every authoritative NOERROR answer, so a zone served
+  unsigned shows 0 instead of going silent.
+* `dns_rrsig_expiry_timestamp_seconds`: earliest expiration of those RRSIGs,
+  in unixtime.
+
+`-check-config` loads and validates the configuration file and exits, 0 when
+it is valid.
 
 ## Usage
 
-    Usage of prometheus-dnssec-exporter:
+    Usage of prometheus-dns-exporter:
+      -check-config
+        	Check the configuration file and exit
       -config string
         	Configuration file (default "/etc/dnssec-checks")
       -listen-address string

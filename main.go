@@ -1,5 +1,6 @@
-// Command prometheus-dnssec-exporter checks DNSSEC signatures for configured
-// records and exposes their validity and expiration as Prometheus metrics.
+// Command prometheus-dns-exporter compares SOA serials across authoritative
+// servers and checks DNSSEC signatures, and exposes the results as Prometheus
+// metrics.
 package main
 
 import (
@@ -30,6 +31,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	conf := flag.String("config", "/etc/dnssec-checks", "Configuration file")
 	resolvers := flag.String("resolvers", "8.8.8.8:53,1.1.1.1:53", "Resolvers to use (comma separated)")
 	timeout := flag.Duration("timeout", 10*time.Second, "Timeout for network operations")
+	checkConfig := flag.Bool("check-config", false, "Check the configuration file and exit")
 
 	flag.Parse()
 
@@ -41,6 +43,11 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	exporter, err := loadExporter(*conf, *timeout, r, logger)
 	if err != nil {
 		return err
+	}
+
+	if *checkConfig {
+		logger.Info("configuration is valid", "config", *conf)
+		return nil
 	}
 
 	registry := prometheus.NewRegistry()
@@ -65,7 +72,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	serveErr := make(chan error, 1)
 
 	go func() {
-		logger.Info("listening", "address", *addr, "records", len(exporter.Records), "resolvers", r)
+		logger.Info("listening", "address", *addr, "records", len(exporter.Records), "serials", len(exporter.Serials), "resolvers", r)
 		serveErr <- srv.ListenAndServe()
 	}()
 

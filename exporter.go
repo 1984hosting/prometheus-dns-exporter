@@ -17,17 +17,25 @@ type Exporter struct {
 	Records []Record
 	Zones   []Zone
 	Keys    []Key
+	Servers []Server
+	Serials []Serial
 
 	daysLeft  *prometheus.Desc
 	resolves  *prometheus.Desc
 	expiry    *prometheus.Desc
 	transfers *prometheus.Desc
 
+	serialDescs serialDescs
+
 	// keys indexes Keys by name, so a zone can name the key it needs.
 	keys map[string]Key
 
+	// servers indexes Servers by name, so a serial check can name them.
+	servers map[string]Server
+
 	resolvers []string
 	dnsClient *dns.Client
+	udpClient *dns.Client
 	timeout   time.Duration
 
 	logger *slog.Logger
@@ -61,9 +69,15 @@ func NewDNSSECExporter(timeout time.Duration, resolvers []string, logger *slog.L
 			[]string{"server", "zone"},
 			nil,
 		),
+		serialDescs: newSerialDescs(),
 		dnsClient: &dns.Client{
 			Net:     "tcp",
 			Timeout: timeout,
+		},
+		udpClient: &dns.Client{
+			Net:     "udp",
+			Timeout: timeout,
+			UDPSize: ednsBufferSize,
 		},
 		resolvers: resolvers,
 		timeout:   timeout,
@@ -76,6 +90,7 @@ func (e *Exporter) Describe(ch chan<- *prometheus.Desc) {
 	ch <- e.resolves
 	ch <- e.expiry
 	ch <- e.transfers
+	e.serialDescs.describe(ch)
 }
 
 func (e *Exporter) Collect(ch chan<- prometheus.Metric) {
@@ -95,6 +110,13 @@ func (e *Exporter) Collect(ch chan<- prometheus.Metric) {
 	for _, zone := range e.Zones {
 		wg.Go(func() {
 			e.collectZone(ctx, ch, zone)
+		})
+	}
+
+	// Serial checks time each query on its own instead of sharing ctx.
+	for _, check := range e.Serials {
+		wg.Go(func() {
+			e.collectSerial(ch, check)
 		})
 	}
 

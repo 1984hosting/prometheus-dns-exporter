@@ -25,3 +25,24 @@
 #  algorithm = "hmac-sha256."
 #  # From tsig-keygen(1)
 #  secret = "mvgDxfYTSe8L+pp7h4r+PIeTc67YTPhGWZrhmIi2Rpo="
+
+# A server is a name for one or more addresses that should serve the same
+# data. Serial checks refer to servers by name.
+
+#[[servers]]
+#  name = "primary"
+#  addresses = ["192.0.2.1:53"]
+#
+#[[servers]]
+#  name = "ns1"
+#  addresses = ["192.0.2.10:53", "198.51.100.10:53"]
+
+# A serial check queries the zone's SOA on every address of the references and
+# servers, and reports how far each is behind the highest reference serial.
+# signed = true also checks that the SOA and DNSKEY are signed.
+
+#[[serials]]
+#  zone = "example.com"
+#  references = ["primary"]
+#  servers = ["ns1"]
+#  signed = true
