@@ -1,4 +1,4 @@
-module github.com/chrj/prometheus-dnssec-exporter
+module github.com/1984hosting/prometheus-dns-exporter
 
 go 1.27.4
 
